@@ -8,6 +8,22 @@ export const config = {
   apiUrl: (process.env.WASMACHEN_API_URL || 'https://wasmachen.at').replace(/\/+$/, ''),
   /** Public site URL used to build event links shown to users. */
   siteUrl: (process.env.PUBLIC_SITE_URL || 'https://wasmachen.at').replace(/\/+$/, ''),
+  /**
+   * The public URL of this server's MCP endpoint, exactly as people add it in
+   * Claude/ChatGPT. It is the OAuth `resource` (RFC 8707/9728): tokens are
+   * bound to it, and the backend must list it (OAUTH_EVENTS_MCP_URLS, which
+   * defaults to https://mcp-api.<root>/mcp).
+   */
+  publicUrl: (process.env.MCP_PUBLIC_URL || 'https://mcp-api.wasmachen.at/mcp').replace(/\/+$/, ''),
+  /**
+   * OAuth issuer that signs people in: the website, which serves
+   * /.well-known/oauth-authorization-server. Defaults to PUBLIC_SITE_URL.
+   */
+  oauthIssuer: (
+    process.env.OAUTH_ISSUER ||
+    process.env.PUBLIC_SITE_URL ||
+    'https://wasmachen.at'
+  ).replace(/\/+$/, ''),
   /** Timeout for calls to the backend API, in milliseconds. */
   upstreamTimeoutMs: Number(process.env.UPSTREAM_TIMEOUT_MS) || 5000,
   /**

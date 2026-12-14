@@ -6,6 +6,7 @@ import { registerTrendingEventsTool } from './tools/trending-events.js';
 // registerGetTicketInfoTool (./tools/get-ticket-info.js) is disabled for now —
 // ticketing is not yet live on the backend.
 import { registerListCategoriesTool } from './tools/list-categories.js';
+import { registerSavedEventsTools } from './tools/saved-events.js';
 import { registerWidgetResource } from './widget-resource.js';
 import { registerPrompts } from './prompts.js';
 import { config } from './config.js';
@@ -28,6 +29,8 @@ export function buildMcpServer(context: AuthContext = {}): McpServer {
   registerNearbyEventsTool(server, context);
   registerTrendingEventsTool(server, context);
   registerListCategoriesTool(server, context);
+  // Need the user's account (OAuth sign-in or personal key); see oauth.ts.
+  registerSavedEventsTools(server, context);
   registerPrompts(server);
   // ChatGPT-only UI widget; the tools work without it in every MCP client.
   if (config.enableWidget) {

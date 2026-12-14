@@ -6,6 +6,13 @@ import { config } from './config.js';
 import { refreshMetadata } from './metadata.js';
 import { describeHttpAgent, runWithAgent } from './agent-context.js';
 import { isKnownUnlimitedKey } from './auth.js';
+import {
+  callsProtectedTool,
+  checkBearer,
+  isRecentlyValidBearer,
+  protectedResourceMetadata,
+  wwwAuthenticate,
+} from './oauth.js';
 
 const app = express();
 // Don't advertise the server stack. Removes the default `X-Powered-By: Express`
@@ -46,6 +53,19 @@ function extractApiKey(req: express.Request): string | undefined {
  */
 const skipForUnlimitedKey = (req: express.Request) => isKnownUnlimitedKey(extractApiKey(req));
 
+/**
+ * Signed-in users (OAuth) and key holders have their own per-minute budget in
+ * the backend, so the shared per-IP limit only guards anonymous traffic. That
+ * matters for claude.ai and ChatGPT: all their users reach us from a few
+ * provider IPs. Only bearers the backend confirmed are skipped.
+ */
+const skipForKnownCaller = async (req: express.Request) => {
+  const bearer = extractApiKey(req);
+  if (!bearer) return false;
+  if (isKnownUnlimitedKey(bearer) || isRecentlyValidBearer(bearer)) return true;
+  return (await checkBearer(bearer)) === 'valid';
+};
+
 // Global backstop so unauthenticated traffic can't hammer any route; /mcp gets
 // its own, tighter budget below.
 app.use(
@@ -67,8 +87,17 @@ const mcpRateLimit = rateLimit({
   limit: config.ipRateLimitPerMin,
   standardHeaders: true,
   legacyHeaders: false,
-  skip: skipForUnlimitedKey,
+  skip: skipForKnownCaller,
 });
+
+// OAuth discovery (RFC 9728). Clients try the path-suffixed form first.
+const sendResourceMetadata = (_req: express.Request, res: express.Response) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.json(protectedResourceMetadata());
+};
+app.get('/.well-known/oauth-protected-resource', sendResourceMetadata);
+app.get('/.well-known/oauth-protected-resource/mcp', sendResourceMetadata);
 
 /**
  * CORS for /mcp only, required by browser-based MCP clients (e.g. MCP
@@ -103,7 +132,7 @@ app.use('/mcp', mcpRateLimit, (req, res, next) => {
     'Access-Control-Allow-Headers',
     'content-type, mcp-session-id, mcp-protocol-version, authorization, x-api-key',
   );
-  res.setHeader('Access-Control-Expose-Headers', 'mcp-session-id');
+  res.setHeader('Access-Control-Expose-Headers', 'mcp-session-id, www-authenticate');
   if (req.method === 'OPTIONS') {
     res.sendStatus(204);
     return;
@@ -118,17 +147,56 @@ app.use('/mcp', express.json({ limit: '100kb' }));
 app.post('/mcp', async (req, res) => {
   const apiKey = extractApiKey(req);
   if (config.requireApiKey && !apiKey) {
-    res.status(401).json({
-      jsonrpc: '2.0',
-      error: {
-        code: -32001,
-        message:
-          'Unauthorized: provide a wasmachen.at API key via Authorization: Bearer <key>.',
-      },
-      id: null,
-    });
+    res
+      .status(401)
+      .setHeader(
+        'WWW-Authenticate',
+        wwwAuthenticate('invalid_token', 'Sign in with your wasmachen.at account or send an API key'),
+      )
+      .json({
+        jsonrpc: '2.0',
+        error: {
+          code: -32001,
+          message:
+            'Unauthorized: sign in with your wasmachen.at account, or provide an API key via Authorization: Bearer <key>.',
+        },
+        id: null,
+      });
     return;
   }
+
+  // Sign-in gate, before the MCP SDK runs: only a transport-level 401 makes a
+  // client start (or refresh) its OAuth sign-in. A tool error would just reach
+  // the model as text.
+  if (apiKey) {
+    const check = await checkBearer(apiKey);
+    if (check === 'invalid') {
+      res
+        .status(401)
+        .setHeader(
+          'WWW-Authenticate',
+          wwwAuthenticate('invalid_token', 'The access token or API key is invalid or expired'),
+        )
+        .json({
+          error: 'invalid_token',
+          error_description: 'The access token or API key is invalid or expired',
+        });
+      return;
+    }
+  } else if (callsProtectedTool(req.body)) {
+    res
+      .status(401)
+      .setHeader(
+        'WWW-Authenticate',
+        wwwAuthenticate('invalid_token', 'Sign in with your wasmachen.at account to use this tool'),
+      )
+      .json({
+        error: 'invalid_token',
+        error_description: 'Sign in with your wasmachen.at account to use this tool',
+      });
+    return;
+  }
+
   const server = buildMcpServer({ apiKey });
   const transport = new StreamableHTTPServerTransport({
     // Stateless mode: no session tracking, every request is self-contained.

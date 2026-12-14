@@ -147,3 +147,30 @@ export function summarizeEventsAsText(events: EventSummary[]): string {
   });
   return `Found ${events.length} events:\n${lines.join('\n')}`;
 }
+
+export function toIso(value: unknown): string | null {
+  if (typeof value !== 'string' && !(value instanceof Date)) return null;
+  const ms = Date.parse(String(value));
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+}
+
+/** Maps a full event (from the public slug endpoint) to the card shape. */
+export function mapFullEventToSummary(event: Record<string, any>): EventSummary | null {
+  const id = event?._id ?? event?.id;
+  if (!id || !event?.name || !event?.slug) return null;
+  return {
+    id: String(id),
+    name: event.name,
+    slug: event.slug,
+    url: `${config.siteUrl}/event/${event.slug}`,
+    teaser: event.teaser ?? null,
+    imageUrl: pickImageUrl(event.mediaObjects),
+    city: event.venue?.address?.city ?? null,
+    venueName: event.venue?.name ?? null,
+    startDateTime: toIso(event.startDateTime),
+    endDateTime: toIso(event.endDateTime),
+    categories: event.categories ?? [],
+    latitude: typeof event.geo?.latitude === 'number' ? event.geo.latitude : null,
+    longitude: typeof event.geo?.longitude === 'number' ? event.geo.longitude : null,
+  };
+}
