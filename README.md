@@ -68,8 +68,9 @@ machen?”* or *“Show me concerts in Vienna next month.”*
 
 - **claude.ai (web & apps):** *Settings → Connectors → Add custom connector*,
   URL `https://mcp-api.wasmachen.at/mcp`, leave *Advanced settings* empty.
-  claude.ai custom connectors can't send an API key, so this runs anonymously
-  (shared limit). Use Claude Desktop or Claude Code for your own key.
+  Searching works right away without signing in. When you ask for your saved
+  events, Claude shows a **Connect** button: sign in with your wasmachen
+  account and allow access (see [Sign in with wasmachen](#sign-in-with-wasmachen-oauth)).
 - **Claude Desktop:** *Settings → Developer → Edit Config*, paste the npx
   config above (with `env` for your key), then quit and restart Claude Desktop.
 - **Claude Code:**
@@ -85,8 +86,26 @@ machen?”* or *“Show me concerts in Vienna next month.”*
 In ChatGPT you don't use npx — add the hosted server as a connector:
 
 - **Endpoint:** `https://mcp-api.wasmachen.at/mcp`
-- **Authentication:** none required. Optionally set an API key / bearer token to
-  raise your limit (ChatGPT sends it as `Authorization: Bearer <key>`).
+- **Authentication:** OAuth. ChatGPT registers itself and asks you to sign in
+  with your wasmachen account. An API key as bearer token still works too.
+
+## Sign in with wasmachen (OAuth)
+
+The hosted server supports the MCP authorization spec, so clients that speak
+OAuth (claude.ai, Claude Desktop/Code, ChatGPT) connect with a wasmachen
+account instead of a key:
+
+- Search, event details, nearby, trending and categories stay **anonymous**.
+- `get-my-saved-events`, `save-event` and `unsave-event` need a signed-in
+  account. Called without one, the server answers `401` with
+  `WWW-Authenticate: Bearer resource_metadata=…`, and the client starts sign-in.
+- Discovery: `/.well-known/oauth-protected-resource` (also under `/mcp`) names
+  the authorization server, `https://wasmachen.at`. Its metadata, consent page,
+  token, registration (DCR and client ID metadata documents) and revocation
+  endpoints live in the wasmachen.at backend; this server holds no secrets and
+  checks every token against the backend.
+- Tokens last an hour and refresh for 60 days. You see and disconnect connected
+  apps at wasmachen.at → Account → Developer.
 
 ## API keys
 
@@ -113,6 +132,8 @@ does not silently fall back to anonymous).
 | `search-events`     | Search events by natural-language query plus optional filters: `city`, `dateFrom`, `dateTo`, `categories`, `limit`. Returns upcoming events with title, teaser, image, venue, date, and coordinates. |
 | `get-event`         | Full details for a single event by its slug.                          |
 | `nearby-events`     | Find upcoming events near a location (name or lat/lng), sorted nearest first. |
+| `get-my-saved-events` | Your saved events (sign-in required).                              |
+| `save-event` / `unsave-event` | Save or remove an event by slug or id (sign-in required). |
 | `trending-events`   | Currently trending events (7-day trend signal), optionally restricted to category keys. |
 | `list-categories`   | Top-level category vocabulary with translations and sub-categories, for building filters. |
 
@@ -135,6 +156,8 @@ All configuration is via environment variables:
 | `WASMACHEN_API_URL`     | `https://wasmachen.at`   | wasmachen.at API base URL. Override for staging/local.     |
 | `PUBLIC_SITE_URL`       | `https://wasmachen.at`   | Base URL used to build event links shown to users.         |
 | `REQUIRE_API_KEY`       | `false`                  | Set `true` to require a key (lock the server to key holders). |
+| `MCP_PUBLIC_URL`        | `https://mcp-api.wasmachen.at/mcp` | Public URL of `/mcp`, used as the OAuth resource. |
+| `OAUTH_ISSUER`          | `PUBLIC_SITE_URL`        | OAuth authorization server (issuer).                       |
 | `ENABLE_WIDGET`         | `false`                  | Advertise the ChatGPT Apps SDK widget. Off by default.     |
 | `IP_RATE_LIMIT_PER_MIN` | `60`                     | Per-IP request limit (HTTP mode) — the anonymous abuse guard. |
 | `PORT`                  | `3007`                   | HTTP mode only (see [Self-hosting](#self-hosting)).        |

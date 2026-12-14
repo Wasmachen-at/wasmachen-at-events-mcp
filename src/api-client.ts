@@ -233,3 +233,64 @@ export function getTicketInfo(slug: string): Promise<TicketInfoResponse> {
     `/api/public/events/${encodeURIComponent(slug)}/ticket-info`,
   );
 }
+
+// ── The signed-in user's own data (needs an OAuth token or personal API key) ──
+
+export interface SavedEventsPage {
+  items: Array<Record<string, unknown>>;
+  total: number;
+  page: number;
+  limit: number;
+}
+
+/** A backend refusal with its status, so tools can tell "sign in" from "not found". */
+export class BackendError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function accountFetch<T>(bearer: string, path: string, init?: RequestInit): Promise<T> {
+  const agent = currentAgent();
+  const response = await fetch(`${config.apiUrl}/api/mcp-account${path}`, {
+    ...init,
+    signal: AbortSignal.timeout(config.upstreamTimeoutMs),
+    headers: {
+      'content-type': 'application/json',
+      'x-wasmachen-client': CLIENT_ID,
+      authorization: `Bearer ${bearer}`,
+      ...(agent ? { [AGENT_HEADER]: agent } : {}),
+      ...callerHeaders(),
+    },
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { message?: unknown };
+    const message = typeof body.message === 'string' ? body.message : response.statusText;
+    throw new BackendError(response.status, message);
+  }
+  return (await response.json()) as T;
+}
+
+export function getSavedEvents(
+  bearer: string,
+  page: number,
+  limit: number,
+): Promise<SavedEventsPage> {
+  const query = new URLSearchParams({ page: String(page), limit: String(limit) });
+  return accountFetch<SavedEventsPage>(bearer, `/saved-events?${query.toString()}`);
+}
+
+export function saveEvent(bearer: string, eventId: string): Promise<{ saved: boolean }> {
+  return accountFetch(bearer, `/saved-events/${encodeURIComponent(eventId)}`, {
+    method: 'POST',
+  });
+}
+
+export function unsaveEvent(bearer: string, eventId: string): Promise<{ saved: boolean }> {
+  return accountFetch(bearer, `/saved-events/${encodeURIComponent(eventId)}`, {
+    method: 'DELETE',
+  });
+}

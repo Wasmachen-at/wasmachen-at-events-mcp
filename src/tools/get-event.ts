@@ -3,8 +3,7 @@ import { registerAppTool } from '@modelcontextprotocol/ext-apps/server';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { getEventBySlug } from '../api-client.js';
 import { config } from '../config.js';
-import { pickImageUrl } from '../mappers.js';
-import type { EventSummary } from '../mappers.js';
+import { mapFullEventToSummary } from '../mappers.js';
 import { eventSummarySchema } from './search-events.js';
 import { widgetToolMeta } from '../widget-resource.js';
 import {
@@ -17,12 +16,6 @@ import {
 
 const MAX_DESCRIPTION_LENGTH = 1200;
 
-function toIso(value: unknown): string | null {
-  if (typeof value !== 'string' && !(value instanceof Date)) return null;
-  const ms = Date.parse(String(value));
-  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
-}
-
 function stripHtml(value: unknown): string | null {
   if (typeof value !== 'string' || !value.trim()) return null;
   const text = value
@@ -33,27 +26,6 @@ function stripHtml(value: unknown): string | null {
   return text.length > MAX_DESCRIPTION_LENGTH
     ? `${text.slice(0, MAX_DESCRIPTION_LENGTH)}…`
     : text;
-}
-
-/** Maps a full event (from the public slug endpoint) to the card shape. */
-function mapFullEventToSummary(event: Record<string, any>): EventSummary | null {
-  const id = event?._id ?? event?.id;
-  if (!id || !event?.name || !event?.slug) return null;
-  return {
-    id: String(id),
-    name: event.name,
-    slug: event.slug,
-    url: `${config.siteUrl}/event/${event.slug}`,
-    teaser: event.teaser ?? null,
-    imageUrl: pickImageUrl(event.mediaObjects),
-    city: event.venue?.address?.city ?? null,
-    venueName: event.venue?.name ?? null,
-    startDateTime: toIso(event.startDateTime),
-    endDateTime: toIso(event.endDateTime),
-    categories: event.categories ?? [],
-    latitude: typeof event.geo?.latitude === 'number' ? event.geo.latitude : null,
-    longitude: typeof event.geo?.longitude === 'number' ? event.geo.longitude : null,
-  };
 }
 
 export function registerGetEventTool(
