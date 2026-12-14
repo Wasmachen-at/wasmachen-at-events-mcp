@@ -67,8 +67,8 @@ machen?”* or *“Show me concerts in Vienna next month.”*
 ### Claude
 
 - **claude.ai (web & apps):** *Settings → Connectors → Add custom connector*,
-  URL `https://mcp-api.wasmachen.at/mcp`, leave *Advanced settings* empty.
-  Searching works right away without signing in. When you ask for your saved
+  URL `https://mcp-api.wasmachen.at/mcp`, *Authentication*: **Sign in when
+  needed**, no headers. Searching works right away without signing in. When you ask for your saved
   events, Claude shows a **Connect** button: sign in with your wasmachen
   account and allow access (see [Sign in with wasmachen](#sign-in-with-wasmachen-oauth)).
 - **Claude Desktop:** *Settings → Developer → Edit Config*, paste the npx
